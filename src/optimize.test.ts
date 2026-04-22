@@ -130,3 +130,164 @@ describe('runOptimize', () => {
     expect(args).toContain('skills/foo');
   });
 });
+
+// ---------------------------------------------------------------------------
+// 2. optimize-push: isForkPR, getModifiedSkillFiles, commitAndPush, captureDiffs
+// ---------------------------------------------------------------------------
+
+const { isForkPR, getModifiedSkillFiles, commitAndPush, captureDiffs } = await import(
+  './optimize-push.ts'
+);
+
+describe('isForkPR', () => {
+  test('returns false when head and base repo match', () => {
+    // Mock context has matching repos (set up at top of file)
+    expect(isForkPR()).toBe(false);
+  });
+});
+
+describe('getModifiedSkillFiles', () => {
+  let originalSpawn: typeof Bun.spawn;
+
+  beforeEach(() => {
+    originalSpawn = Bun.spawn;
+  });
+
+  afterEach(() => {
+    // @ts-expect-error restoring original
+    Bun.spawn = originalSpawn;
+  });
+
+  test('returns only files that appear in git diff output', async () => {
+    // @ts-expect-error mock assignment
+    Bun.spawn = makeMockSpawn('skills/changed/SKILL.md\n', '', 0);
+
+    const result = await getModifiedSkillFiles([
+      'skills/changed/SKILL.md',
+      'skills/unchanged/SKILL.md',
+    ]);
+    expect(result).toEqual(['skills/changed/SKILL.md']);
+  });
+
+  test('returns empty array when no files modified', async () => {
+    // @ts-expect-error mock assignment
+    Bun.spawn = makeMockSpawn('', '', 0);
+
+    const result = await getModifiedSkillFiles(['skills/a/SKILL.md']);
+    expect(result).toEqual([]);
+  });
+});
+
+describe('commitAndPush', () => {
+  let originalSpawn: typeof Bun.spawn;
+  let spawnCalls: string[][];
+
+  beforeEach(() => {
+    originalSpawn = Bun.spawn;
+    spawnCalls = [];
+  });
+
+  afterEach(() => {
+    // @ts-expect-error restoring original
+    Bun.spawn = originalSpawn;
+  });
+
+  test('returns commitHash on success', async () => {
+    const mockSpawn = mock((...args: unknown[]) => {
+      const cmd = args[0] as string[];
+      spawnCalls.push(cmd);
+
+      const isRevParse = cmd.includes('rev-parse');
+      const stdout = isRevParse ? 'abc1234\n' : '';
+
+      return {
+        stdout: new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(stdout));
+            controller.close();
+          },
+        }),
+        stderr: new ReadableStream({
+          start(controller) {
+            controller.close();
+          },
+        }),
+        exited: Promise.resolve(0),
+      };
+    });
+
+    // @ts-expect-error mock assignment
+    Bun.spawn = mockSpawn;
+
+    const result = await commitAndPush(['skills/a/SKILL.md']);
+    expect(result.success).toBe(true);
+    expect(result.commitHash).toBe('abc1234');
+
+    const cmdStrings = spawnCalls.map((c) => c.join(' '));
+    expect(cmdStrings.some((c) => c.includes('config user.name'))).toBe(true);
+    expect(cmdStrings.some((c) => c.includes('git add'))).toBe(true);
+    expect(cmdStrings.some((c) => c.includes('git commit'))).toBe(true);
+    expect(cmdStrings.some((c) => c.includes('git push'))).toBe(true);
+  });
+
+  test('returns success false when push fails', async () => {
+    const mockSpawn = mock((...args: unknown[]) => {
+      const cmd = args[0] as string[];
+      const isPush = cmd.includes('push');
+
+      return {
+        stdout: new ReadableStream({
+          start(controller) {
+            controller.close();
+          },
+        }),
+        stderr: new ReadableStream({
+          start(controller) {
+            if (isPush) {
+              controller.enqueue(new TextEncoder().encode('permission denied'));
+            }
+            controller.close();
+          },
+        }),
+        exited: Promise.resolve(isPush ? 1 : 0),
+      };
+    });
+
+    // @ts-expect-error mock assignment
+    Bun.spawn = mockSpawn;
+
+    const result = await commitAndPush(['skills/a/SKILL.md']);
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('captureDiffs', () => {
+  let originalSpawn: typeof Bun.spawn;
+
+  beforeEach(() => {
+    originalSpawn = Bun.spawn;
+  });
+
+  afterEach(() => {
+    // @ts-expect-error restoring original
+    Bun.spawn = originalSpawn;
+  });
+
+  test('returns diffs for each file', async () => {
+    const diffOutput = '--- a/skills/a/SKILL.md\n+++ b/skills/a/SKILL.md\n@@ -1 +1 @@\n-old\n+new\n';
+
+    // @ts-expect-error mock assignment
+    Bun.spawn = makeMockSpawn(diffOutput, '', 0);
+
+    const result = await captureDiffs(['skills/a/SKILL.md']);
+    expect(result).toHaveLength(1);
+    expect(result[0].path).toBe('skills/a/SKILL.md');
+    expect(result[0].diff).toContain('-old');
+    expect(result[0].diff).toContain('+new');
+  });
+
+  test('returns empty array for empty input', async () => {
+    const result = await captureDiffs([]);
+    expect(result).toEqual([]);
+  });
+});
