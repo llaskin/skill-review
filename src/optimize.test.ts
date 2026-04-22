@@ -291,3 +291,94 @@ describe('captureDiffs', () => {
     expect(result).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 3. optimize-comment: formatOptimizeComment
+// ---------------------------------------------------------------------------
+
+const { formatOptimizeComment } = await import('./optimize-comment.ts');
+
+import type { OptimizeSummary } from './optimize-comment.ts';
+
+describe('formatOptimizeComment', () => {
+  test('includes optimize marker', () => {
+    const summaries: OptimizeSummary[] = [
+      {
+        skillPath: 'skills/a/SKILL.md',
+        beforeScore: 55,
+        afterScore: 78,
+        delta: 23,
+        improved: true,
+      },
+    ];
+    const body = formatOptimizeComment(summaries, { commitHash: 'abc1234' });
+    expect(body).toContain('<!-- tessl-skill-optimize -->');
+  });
+
+  test('shows before/after/delta table for committed changes', () => {
+    const summaries: OptimizeSummary[] = [
+      {
+        skillPath: 'skills/a/SKILL.md',
+        beforeScore: 55,
+        afterScore: 78,
+        delta: 23,
+        improved: true,
+      },
+    ];
+    const body = formatOptimizeComment(summaries, { commitHash: 'abc1234' });
+    expect(body).toContain('55%');
+    expect(body).toContain('78%');
+    expect(body).toContain('+23%');
+    expect(body).toContain('abc1234');
+    expect(body).toContain('pushed');
+  });
+
+  test('shows diff blocks for fork PR fallback', () => {
+    const summaries: OptimizeSummary[] = [
+      {
+        skillPath: 'skills/a/SKILL.md',
+        beforeScore: 40,
+        afterScore: 65,
+        delta: 25,
+        improved: true,
+      },
+    ];
+    const diffs = [
+      { path: 'skills/a/SKILL.md', diff: '--- a/SKILL.md\n+++ b/SKILL.md\n-old\n+new' },
+    ];
+    const body = formatOptimizeComment(summaries, { diffs });
+    expect(body).toContain('Could not push');
+    expect(body).toContain('-old');
+    expect(body).toContain('+new');
+    expect(body).toContain('```diff');
+  });
+
+  test('shows "already" when nothing improved', () => {
+    const summaries: OptimizeSummary[] = [
+      {
+        skillPath: 'skills/a/SKILL.md',
+        beforeScore: 80,
+        afterScore: 80,
+        delta: 0,
+        improved: false,
+      },
+    ];
+    const body = formatOptimizeComment(summaries, {});
+    expect(body).toContain('already');
+  });
+
+  test('shows error for failed optimization', () => {
+    const summaries: OptimizeSummary[] = [
+      {
+        skillPath: 'skills/a/SKILL.md',
+        beforeScore: 50,
+        afterScore: -1,
+        delta: 0,
+        improved: false,
+        error: 'CLI crashed',
+      },
+    ];
+    const body = formatOptimizeComment(summaries, {});
+    expect(body).toContain('CLI crashed');
+  });
+});
