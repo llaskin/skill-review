@@ -72,7 +72,7 @@ describe('runOptimize', () => {
   });
 
   afterEach(() => {
-    // @ts-expect-error restoring original
+    // @ts-ignore restoring original
     Bun.spawn = originalSpawn;
   });
 
@@ -154,7 +154,7 @@ describe('getModifiedSkillFiles', () => {
   });
 
   afterEach(() => {
-    // @ts-expect-error restoring original
+    // @ts-ignore restoring original
     Bun.spawn = originalSpawn;
   });
 
@@ -188,7 +188,7 @@ describe('commitAndPush', () => {
   });
 
   afterEach(() => {
-    // @ts-expect-error restoring original
+    // @ts-ignore restoring original
     Bun.spawn = originalSpawn;
   });
 
@@ -269,7 +269,7 @@ describe('captureDiffs', () => {
   });
 
   afterEach(() => {
-    // @ts-expect-error restoring original
+    // @ts-ignore restoring original
     Bun.spawn = originalSpawn;
   });
 
@@ -281,9 +281,9 @@ describe('captureDiffs', () => {
 
     const result = await captureDiffs(['skills/a/SKILL.md']);
     expect(result).toHaveLength(1);
-    expect(result[0].path).toBe('skills/a/SKILL.md');
-    expect(result[0].diff).toContain('-old');
-    expect(result[0].diff).toContain('+new');
+    expect(result[0]!.path).toBe('skills/a/SKILL.md');
+    expect(result[0]!.diff).toContain('-old');
+    expect(result[0]!.diff).toContain('+new');
   });
 
   test('returns empty array for empty input', async () => {
