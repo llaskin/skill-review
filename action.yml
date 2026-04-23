@@ -1,5 +1,5 @@
 name: 'Tessl Skill Review'
-description: 'Automatically review SKILL.md files changed in a pull request and post results as a PR comment'
+description: 'Review SKILL.md files in a PR and optionally optimize them when a label is present'
 branding:
   icon: check-circle
   color: purple
@@ -13,6 +13,9 @@ inputs:
   fail-threshold:
     description: 'Minimum average score (0-100) to pass the check. Set to 0 to never fail.'
     default: '0'
+  optimize-label:
+    description: 'PR label that triggers optimization. Set empty to disable.'
+    default: 'optimize-skills'
 runs:
   using: 'composite'
   steps:
@@ -27,4 +30,5 @@ runs:
         INPUT_PATH: ${{ inputs.path }}
         INPUT_COMMENT: ${{ inputs.comment }}
         INPUT_FAIL_THRESHOLD: ${{ inputs.fail-threshold }}
+        INPUT_OPTIMIZE_LABEL: ${{ inputs.optimize-label }}
         GITHUB_TOKEN: ${{ github.token }}
