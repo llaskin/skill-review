@@ -59,6 +59,55 @@ PRs with any skill scoring below 70% will fail the check.
 
 The action posts a single comment per PR. On subsequent pushes, it updates the existing comment rather than creating a new one.
 
+## Optimization
+
+When a PR has the `optimize-skills` label, the action will:
+
+1. Run `tessl skill review --optimize --yes --json --max-iterations 3 --threshold 70` on each changed SKILL.md
+2. Commit and push the improved files back to the PR branch
+3. Post a summary comment with before/after scores
+
+For fork PRs (where push is not possible), the action posts the suggested diffs as a PR comment instead.
+
+### Setup for optimization
+
+Your workflow needs `contents: write` permission and must check out the PR head ref:
+
+```yaml
+name: Tessl Skill Review
+on:
+  pull_request:
+    paths: ['**/SKILL.md']
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - uses: tesslio/skill-review@main
+```
+
+### Optimization inputs
+
+| Input | Description | Default |
+|-------|-------------|---------|
+| `optimize-label` | PR label that triggers optimization. Set empty to disable. | `optimize-skills` |
+
+### Disabling optimization
+
+To disable the optimize feature entirely, set the label to empty:
+
+```yaml
+- uses: tesslio/skill-review@main
+  with:
+    optimize-label: ''
+```
+
 ## Local development
 
 ```bash
